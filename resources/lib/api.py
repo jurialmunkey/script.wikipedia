@@ -145,6 +145,8 @@ class WikimediaAPI(RequestWikiAPI):
         return [i['title'] for i in data['query']['search'] if i.get('title')]
 
     def get_images(self, titles):
+        if not titles:
+            return {}
         params = {
             'action': 'query', 'format': 'json', 'prop': 'imageinfo', 'titles': '|'.join(titles),
             'iiprop': 'timestamp|user|userid|comment|canonicaltitle|url|size|dimensions|sha1|mime|thumbmime|mediatype|bitdepth'}
@@ -152,7 +154,7 @@ class WikimediaAPI(RequestWikiAPI):
 
     def get_backdrop(self, query):
         data = self.get_images(self.get_titles(query))
-        for k, v in data['query']['pages'].items():
+        for k, v in (data.get('query', {}).get('pages', {}) if data else {}).items():
             for i in v.get('imageinfo', []):
                 if i.get('width', 0) < 1280:
                     continue
@@ -294,9 +296,29 @@ class WikipediaAPI(RequestWikiAPI):
         sections = [{'line': 'Overview', 'index': '0', 'number': '0'}] + sections
         return sections
 
+    @staticmethod
+    def _raw_html(data):
+        """Return HTML from both current and legacy MediaWiki responses."""
+        try:
+            raw_html = data['parse']['text']
+        except (KeyError, TypeError):
+            return ''
+        if isinstance(raw_html, dict):
+            return raw_html.get('*') or ''
+        return raw_html or ''
+
+    def _content_soup(self, data):
+        """Remove webpage chrome that does not translate to Kodi text."""
+        soup = BeautifulSoup(self._raw_html(data), 'html.parser')
+        for unwanted in soup.select(
+                'table.infobox, table.sidebar, .navbox, .vertical-navbox, '
+                '.metadata, .ambox, .hatnote, style, script, noscript, '
+                '.mw-editsection, .mw-references-wrap, ol.references'):
+            unwanted.decompose()
+        return soup
+
     def parse_links(self, data):
-        raw_html = data['parse']['text']['*']
-        soup = BeautifulSoup(raw_html, 'html.parser')
+        soup = self._content_soup(data)
         links = [
             i['title'] for i in soup.find_all('a')
             if i.get('title')
@@ -310,14 +332,13 @@ class WikipediaAPI(RequestWikiAPI):
         return links
 
     def parse_image(self, data):
-        raw_html = data['parse']['text']['*']
+        raw_html = self._raw_html(data)
         soup = BeautifulSoup(raw_html, 'html.parser')
         links = [i for i in soup.find_all('img') if i.get('src')]
         return links
 
     def parse_text(self, data):
-        raw_html = data['parse']['text']['*']
-        soup = BeautifulSoup(raw_html, 'html.parser')
+        soup = self._content_soup(data)
         text = []
 
         def _parse_table(p):
@@ -332,6 +353,9 @@ class WikipediaAPI(RequestWikiAPI):
                     text.append(' ')
                 elif c.name in ['p', 'table', 'tr', 'li']:
                     text.append('\n\n')
+                if c.name == 'div' and 'mw-heading' in c.get('class', []):
+                    _parse_table(c)
+                    continue
                 if c.name == 'img' and c.get('title'):
                     text.append(f'{c["title"]}')
                     continue
@@ -443,9 +467,14 @@ class WikipediaGUIMeta:
         if not imgs:
             return
         for img in imgs:
-            if int(img.get('width', 100)) < 32:
+            try:
+                width = int(img.get('width', 100))
+                height = int(img.get('height', 100))
+            except (TypeError, ValueError):
                 continue
-            if int(img.get('height', 100)) < 32:
+            if width < 32:
+                continue
+            if height < 32:
                 continue
             return img
 
@@ -578,9 +607,14 @@ class WikipediaGUI(xbmcgui.WindowXMLDialog):
         data = self.gui_meta.get_image(x)
         data = data or self.gui_meta.overview_img
         if not data:
+            self.clearProperty('Image')
+            self.clearProperty('ImageText')
             return
-        self.setProperty('Image', f'https:{data.get("src")}')
-        self.setProperty('ImageText', f'{data.get("title") or data.get("alt")}')
+        src = data.get('src') or ''
+        if src.startswith('//'):
+            src = f'https:{src}'
+        self.setProperty('Image', src)
+        self.setProperty('ImageText', f'{data.get("title") or data.get("alt") or ""}')
 
     def set_section(self, x):
         text = self.gui_meta.get_section(x) if x else None
