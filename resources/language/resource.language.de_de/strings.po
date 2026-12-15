@@ -1,0 +1,30 @@
+# XBMC Media Center language file
+# Addon Name: Wikipedia
+# Addon id: script.wikipedia
+# Addon Provider: jurialmunkey
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1)\n"
+
+#: /resources/lib/api.py
+msgctxt "#32001"
+msgid "Text from Wikipedia under CC BY-SA 3.0 license."
+msgstr "Text aus Wikipedia unter der Lizenz CC BY-SA 3.0."
+
+#: /resources/lib/api.py
+msgctxt "#32000"
+msgid "Unable to parse information in this section"
+msgstr "Die Informationen in diesem Abschnitt konnten nicht verarbeitet werden."
+
+#: /resources/lib/api.py
+msgctxt "#32002"
+msgid "No results"
+msgstr "Keine Ergebnisse"
+
+#: /resources/lib/api.py
+msgctxt "#32003"
+msgid "No results found for {}"
+msgstr "Keine Ergebnisse für {} gefunden."
